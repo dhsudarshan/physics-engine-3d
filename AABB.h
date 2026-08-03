@@ -1,4 +1,4 @@
-#pragma once //tells compiler to parse header file only once per compilation
+#pragma once
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <cmath>
@@ -13,13 +13,11 @@ struct AABB {
     AABB(const glm::vec3& minVal, const glm::vec3& maxVal)
         : minPt(minVal), maxPt(maxVal) {}
 
-    //expanding bounds in all directions ensures fast broadphase coverage without exact mesh math
     static AABB fromSphere(const glm::vec3& center, float radius) {
         glm::vec3 rVec(radius);
         return AABB(center - rVec, center + rVec);
     }
 
-    //projecting rotated extents via absolute transformation matrix gives the tightest axis-aligned enclosure in constant time
     static AABB fromOrientedBox(const glm::vec3& center, const glm::vec3& halfExtents, const glm::mat3& rotation) {
         glm::vec3 worldExtents(0.0f);
 
@@ -32,7 +30,15 @@ struct AABB {
         return AABB(center - worldExtents, center + worldExtents);
     }
 
-    //separating axis theorem on orthogonal axes lets us reject non-colliding pairs in 6 scalar checks
+    static AABB fromRigidBody(const RigidBody& body) {
+        if (body.shape == ShapeType::SPHERE) {
+            return fromSphere(body.position, body.radius);
+        } else {
+            glm::mat3 rotation = glm::mat3_cast(body.orientation);
+            return fromOrientedBox(body.position, body.half_extents, rotation);
+        }
+    }
+
     bool intersects(const AABB& other) const {
         return (minPt.x <= other.maxPt.x && maxPt.x >= other.minPt.x) &&
                (minPt.y <= other.maxPt.y && maxPt.y >= other.minPt.y) &&
@@ -40,13 +46,6 @@ struct AABB {
     }
 };
 
-//extracts world-space bounding volumes directly from state variables to bridge physics state with broadphase detection
 inline AABB getWorldAABB(const RigidBody& body) {
-    if (body.shape == ShapeType::SPHERE) {
-        return AABB::fromSphere(body.position, body.radius);
-    } else {
-        //rotation matrix converts local orientation so bounding extents scale correctly as the body spins
-        glm::mat3 rotation = glm::mat3_cast(body.orientation);
-        return AABB::fromOrientedBox(body.position, body.half_extents, rotation);
-    }
+    return AABB::fromRigidBody(body);
 }
