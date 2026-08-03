@@ -60,21 +60,21 @@ public:
         if (dist < 1e-6f) {
             glm::vec3 faceDist = box.half_extents - glm::abs(localSpherePos);
             if (faceDist.x < faceDist.y && faceDist.x < faceDist.z) {
-                outContact.normal = boxRot * glm::vec3(localSpherePos.x > 0 ? 1.0f : -1.0f, 0.0f, 0.0f);
+                outContact.normal = boxRot * glm::vec3(localSpherePos.x > 0 ? -1.0f : 1.0f, 0.0f, 0.0f);
                 outContact.penetration = sphere.radius + faceDist.x;
             } else if (faceDist.y < faceDist.z) {
-                outContact.normal = boxRot * glm::vec3(0.0f, localSpherePos.y > 0 ? 1.0f : -1.0f, 0.0f);
+                outContact.normal = boxRot * glm::vec3(0.0f, localSpherePos.y > 0 ? -1.0f : 1.0f, 0.0f);
                 outContact.penetration = sphere.radius + faceDist.y;
             } else {
-                outContact.normal = boxRot * glm::vec3(0.0f, 0.0f, localSpherePos.z > 0 ? 1.0f : -1.0f);
+                outContact.normal = boxRot * glm::vec3(0.0f, 0.0f, localSpherePos.z > 0 ? -1.0f : 1.0f);
                 outContact.penetration = sphere.radius + faceDist.z;
             }
         } else {
-            outContact.normal = boxRot * (deltaLocal / dist);
+            outContact.normal = boxRot * (-deltaLocal / dist);
             outContact.penetration = sphere.radius - dist;
         }
 
-        outContact.point = sphere.position - outContact.normal * sphere.radius;
+        outContact.point = sphere.position + outContact.normal * sphere.radius;
         return true;
     }
 
