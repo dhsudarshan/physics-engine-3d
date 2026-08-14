@@ -1,6 +1,11 @@
 #include "RigidBodySystem.h"
 
 void RigidBodySystem::integrate(std::vector<RigidBody>& bodies, float dt, const glm::vec3& global_gravity) {
+    integrate_position(bodies, dt, global_gravity);
+    integrate_rotation(bodies, dt);
+}
+
+void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float dt, const glm::vec3& global_gravity) {
     // #pragma omp parallel for
     for (size_t i = 0; i < bodies.size(); ++i) {
         auto& body = bodies[i];
@@ -20,20 +25,17 @@ void RigidBodySystem::integrate(std::vector<RigidBody>& bodies, float dt, const 
         body.velocity += acceleration * dt;
         body.position += body.velocity * dt;
 
-        // 3. Clear force accumulators for the next frame
+        // 3. Clear force accumulator for the next frame
         body.force_accum = glm::vec3(0.0f);
     }
 }
-
-// Stubs for future implementation
-void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float dt) {}
-void RigidBodySystem::apply_impulse(RigidBody& body, const glm::vec3& impulse, const glm::vec3& contact_point) {}
-void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float dt) {}
 
 void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float dt) {
     for (size_t i = 0; i < bodies.size(); ++i) {
         auto& body = bodies[i];
         if (body.inv_mass == 0.0f || body.sleeping) continue;
+
+        recompute_inertia_tensor(body);
 
         // Angular acceleration: alpha = I^-1 * torque
         glm::vec3 angular_accel = body.inv_inertia_world * body.torque_accum;
@@ -49,6 +51,10 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
         body.torque_accum = glm::vec3(0.0f);
     }
 }
+
+// Stubs for future implementation (Phase 3)
+void RigidBodySystem::apply_impulse(RigidBody& body, const glm::vec3& impulse, const glm::vec3& contact_point) {}
+void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float dt) {}
 
 void RigidBodySystem::recompute_inertia_tensor(RigidBody& body) {
     if (body.inv_mass == 0.0f) {
