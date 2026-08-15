@@ -56,7 +56,7 @@ void test_inertia_rotates_with_orientation() {
     printf("Test 3: inertia tensor rotates correctly with orientation... ");
 
     RigidBody b;
-    b.inv_mass = 1.0f;
+    b.inv_mass = 1.0f; // mass = 1
     b.half_extents = glm::vec3(0.5f, 1.0f, 1.5f);
     b.inertia_preset = InertiaPreset::SOLID_BOX;
     b.orientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
@@ -128,17 +128,13 @@ void test_nbody_symmetric_attraction() {
     a.position = glm::vec3(-1.0f, 0.0f, 0.0f);
     b.position = glm::vec3(1.0f, 0.0f, 0.0f);
 
-    NBodySystem system; // gravitational_constant defaults to 1.0f
+    NBodySystem system;
     std::vector<RigidBody> bodies = { a, b };
     system.accumulate_forces(bodies);
 
-    // Body A sits to the left of Body B, so gravity should pull A to the
-    // RIGHT (+x) and B to the LEFT (-x) -- attraction, not repulsion.
     assert(bodies[0].force_accum.x > 0.0f);
     assert(bodies[1].force_accum.x < 0.0f);
 
-    // Equal masses at equal distance -> equal magnitude, opposite direction
-    // (Newton's third law: the force pairs should mirror each other).
     assert(nearly_equal(bodies[0].force_accum.x, -bodies[1].force_accum.x));
     assert(nearly_equal(bodies[0].force_accum.y, 0.0f));
     assert(nearly_equal(bodies[0].force_accum.z, 0.0f));
@@ -173,7 +169,7 @@ void test_nbody_static_body_not_attracted_or_attractor() {
     printf("Test 8: static body neither pulled nor pulls others... ");
 
     RigidBody a, b;
-    a.inv_mass = 0.0f; // static
+    a.inv_mass = 0.0f;
     a.position = glm::vec3(0.0f, 0.0f, 0.0f);
 
     b.inv_mass = 1.0f;
@@ -200,7 +196,7 @@ void test_nbody_sleeping_body_skipped() {
     RigidBody a, b;
     a.inv_mass = 1.0f;
     a.sleeping = true;
-    a.force_accum = glm::vec3(9.0f, 9.0f, 9.0f); // deliberate leftover value
+    a.force_accum = glm::vec3(9.0f, 9.0f, 9.0f);
     a.position = glm::vec3(0.0f, 0.0f, 0.0f);
 
     b.inv_mass = 1.0f;
@@ -210,7 +206,6 @@ void test_nbody_sleeping_body_skipped() {
     std::vector<RigidBody> bodies = { a, b };
     system.accumulate_forces(bodies);
 
-    // Sleeping body must be untouched -- not zeroed, not added to.
     assert(nearly_equal(bodies[0].force_accum.x, 9.0f));
     assert(nearly_equal(bodies[0].force_accum.y, 9.0f));
     assert(nearly_equal(bodies[0].force_accum.z, 9.0f));
@@ -226,20 +221,15 @@ void test_nbody_integrate_moves_bodies_toward_each_other() {
     b.inv_mass = 1.0f;
     a.position = glm::vec3(-1.0f, 0.0f, 0.0f);
     b.position = glm::vec3(1.0f, 0.0f, 0.0f);
-    // both start at rest -- velocity defaults to (0,0,0)
 
     NBodySystem system;
     std::vector<RigidBody> bodies = { a, b };
     system.accumulate_forces(bodies);
     system.integrate(bodies, 0.016f);
 
-    // After one step under mutual attraction, A should have gained velocity
-    // toward B (+x) and B toward A (-x).
     assert(bodies[0].velocity.x > 0.0f);
     assert(bodies[1].velocity.x < 0.0f);
 
-    // force_accum should be cleared after integrate(), same contract as
-    // RigidBodySystem's integrators.
     assert(nearly_equal(bodies[0].force_accum.x, 0.0f));
     assert(nearly_equal(bodies[0].force_accum.y, 0.0f));
     assert(nearly_equal(bodies[0].force_accum.z, 0.0f));
@@ -257,19 +247,17 @@ void test_apply_impulse_central_no_rotation() {
     b.radius = 1.0f;
 
     RigidBodySystem system;
-    system.recompute_inertia_tensor(b); // needed before angular math is meaningful
+    system.recompute_inertia_tensor(b);
 
     glm::vec3 impulse(2.0f, 0.0f, 0.0f);
-    glm::vec3 contact_point = b.position; // exactly at center -- no torque arm
+    glm::vec3 contact_point = b.position;
 
     system.apply_impulse(b, impulse, contact_point);
 
-    // dv = impulse * inv_mass = (2,0,0) * 1 = (2,0,0)
     assert(nearly_equal(b.velocity.x, 2.0f));
     assert(nearly_equal(b.velocity.y, 0.0f));
     assert(nearly_equal(b.velocity.z, 0.0f));
 
-    // r = contact - position = (0,0,0), so r x impulse = 0 -- no rotation
     assert(nearly_equal(b.angular_velocity.x, 0.0f));
     assert(nearly_equal(b.angular_velocity.y, 0.0f));
     assert(nearly_equal(b.angular_velocity.z, 0.0f));
@@ -289,21 +277,13 @@ void test_apply_impulse_offcenter_causes_tumble() {
     RigidBodySystem system;
     system.recompute_inertia_tensor(b);
 
-    // Hit the top of the sphere, pushing sideways -- this should spin it,
-    // not just push it. This is the exact scenario the roadmap's Phase 2
-    // "definition of done" described.
     glm::vec3 impulse(1.0f, 0.0f, 0.0f);
-    glm::vec3 contact_point(0.0f, 1.0f, 0.0f); // top of a radius-1 sphere
+    glm::vec3 contact_point(0.0f, 1.0f, 0.0f);
 
     system.apply_impulse(b, impulse, contact_point);
 
-    // Linear velocity still changes as expected
     assert(nearly_equal(b.velocity.x, 1.0f));
 
-    // Angular velocity must now be NONZERO -- an off-center hit has to
-    // produce rotation. r=(0,1,0), impulse=(1,0,0), r x impulse = (0,0,-1)
-    // direction (before scaling by inv_inertia_world), so we expect
-    // rotation around Z, not X or Y.
     assert(!nearly_equal(b.angular_velocity.z, 0.0f));
     assert(nearly_equal(b.angular_velocity.x, 0.0f));
     assert(nearly_equal(b.angular_velocity.y, 0.0f));
@@ -315,7 +295,7 @@ void test_apply_impulse_static_body_unaffected() {
     printf("Test 13: impulse on a static body does nothing... ");
 
     RigidBody b;
-    b.inv_mass = 0.0f; // static
+    b.inv_mass = 0.0f;
     b.position = glm::vec3(0.0f, 0.0f, 0.0f);
 
     RigidBodySystem system;
@@ -334,7 +314,7 @@ void test_apply_impulse_wakes_sleeping_body() {
     RigidBody b;
     b.inv_mass = 1.0f;
     b.sleeping = true;
-    b.sleep_timer = 0.5f; // was fully asleep
+    b.sleep_timer = 0.5f;
 
     RigidBodySystem system;
     system.apply_impulse(b, glm::vec3(1.0f, 0.0f, 0.0f), b.position);
@@ -350,21 +330,20 @@ void test_sleep_after_required_time_below_threshold() {
 
     RigidBody b;
     b.inv_mass = 1.0f;
-    b.velocity = glm::vec3(0.01f, 0.0f, 0.0f);      // well under 0.05 threshold
+    b.velocity = glm::vec3(0.01f, 0.0f, 0.0f);
     b.angular_velocity = glm::vec3(0.01f, 0.0f, 0.0f);
 
     RigidBodySystem system;
     std::vector<RigidBody> bodies = { b };
 
-    // Step forward in 0.1s increments -- after 0.5s total, it should sleep.
     for (int i = 0; i < 4; ++i) {
         system.update_sleep_state(bodies, 0.1f);
-        assert(bodies[0].sleeping == false); // not yet at 0.5s
+        assert(bodies[0].sleeping == false);
     }
-    system.update_sleep_state(bodies, 0.1f); // now at 0.5s total
+    system.update_sleep_state(bodies, 0.1f);
 
     assert(bodies[0].sleeping == true);
-    // Sleeping should also zero out the residual velocity
+
     assert(nearly_equal(bodies[0].velocity.x, 0.0f));
     assert(nearly_equal(bodies[0].angular_velocity.x, 0.0f));
 
@@ -376,25 +355,23 @@ void test_sleep_timer_resets_if_body_speeds_up() {
 
     RigidBody b;
     b.inv_mass = 1.0f;
-    b.velocity = glm::vec3(0.01f, 0.0f, 0.0f); // under threshold
+    b.velocity = glm::vec3(0.01f, 0.0f, 0.0f);
 
     RigidBodySystem system;
     std::vector<RigidBody> bodies = { b };
 
-    system.update_sleep_state(bodies, 0.4f); // 0.4s slow -- close to sleeping
+    system.update_sleep_state(bodies, 0.4f);
     assert(bodies[0].sleeping == false);
 
     // Body speeds back up before reaching 0.5s
-    bodies[0].velocity = glm::vec3(1.0f, 0.0f, 0.0f); // well above threshold
-    system.update_sleep_state(bodies, 0.1f); // this alone would've hit 0.5s if not reset
+    bodies[0].velocity = glm::vec3(1.0f, 0.0f, 0.0f);
+    system.update_sleep_state(bodies, 0.1f);
 
     assert(bodies[0].sleeping == false);
 
-    // Confirm the timer genuinely reset, not just "not yet asleep" --
-    // dropping back below threshold now should need the full 0.5s again.
     bodies[0].velocity = glm::vec3(0.01f, 0.0f, 0.0f);
     system.update_sleep_state(bodies, 0.4f);
-    assert(bodies[0].sleeping == false); // only 0.4s since the reset
+    assert(bodies[0].sleeping == false);
 
     printf("PASSED\n");
 }
@@ -403,9 +380,9 @@ void test_static_body_never_sleeps_or_wakes() {
     printf("Test 17: static bodies are untouched by sleep logic... ");
 
     RigidBody b;
-    b.inv_mass = 0.0f; // static
+    b.inv_mass = 0.0f;
     b.sleeping = false;
-    b.velocity = glm::vec3(0.0f); // static bodies never move anyway
+    b.velocity = glm::vec3(0.0f);
 
     RigidBodySystem system;
     std::vector<RigidBody> bodies = { b };
@@ -414,7 +391,6 @@ void test_static_body_never_sleeps_or_wakes() {
         system.update_sleep_state(bodies, 0.1f);
     }
 
-    // Should remain exactly as it started -- sleep logic doesn't apply
     assert(bodies[0].sleeping == false);
     assert(nearly_equal(bodies[0].sleep_timer, 0.0f));
 
@@ -425,19 +401,62 @@ void test_gravity_override_not_double_applied_across_systems() {
     printf("Test 18: override gravity is applied exactly once when both systems run together... ");
 
     RigidBody b;
-    b.inv_mass = 1.0f; // mass = 1
+    b.inv_mass = 1.0f;
     b.use_gravity_override = true;
     b.gravity_override = glm::vec3(0.0f, -5.0f, 0.0f);
-    // velocity starts at 0
 
     NBodySystem nbody;
     RigidBodySystem rigid;
     std::vector<RigidBody> bodies = { b };
 
     nbody.accumulate_forces(bodies);
-    rigid.integrate_position(bodies, 1.0f, glm::vec3(0.0f, -9.81f, 0.0f)); // dt=1 for easy math
+    rigid.integrate_position(bodies, 1.0f, glm::vec3(0.0f, -9.81f, 0.0f));
 
-    assert(nearly_equal(bodies[0].velocity.y, -5.0f));
+    assert(nearly_equal(bodies[0].velocity.y, -5.0f * 0.99f));
+
+    printf("PASSED\n");
+}
+
+void test_velocity_damping_reduces_speed_over_time() {
+    printf("Test 19: velocity damping bleeds off speed each frame... ");
+
+    RigidBody b;
+    b.inv_mass = 1.0f;
+    b.velocity = glm::vec3(10.0f, 0.0f, 0.0f);
+
+    RigidBodySystem system;
+    std::vector<RigidBody> bodies = { b };
+
+    system.integrate_position(bodies, 1.0f, glm::vec3(0.0f));
+    float speed_after_1 = bodies[0].velocity.x;
+
+    assert(speed_after_1 < 10.0f);
+    assert(speed_after_1 > 0.0f);
+
+    system.integrate_position(bodies, 1.0f, glm::vec3(0.0f));
+    float speed_after_2 = bodies[0].velocity.x;
+
+    assert(speed_after_2 < speed_after_1);
+
+    printf("PASSED\n");
+}
+
+void test_angular_velocity_clamped_to_max() {
+    printf("Test 20: angular velocity is clamped to a sane maximum... ");
+
+    RigidBody b;
+    b.inv_mass = 1.0f;
+    b.inertia_preset = InertiaPreset::SOLID_SPHERE;
+    b.radius = 1.0f;
+
+    b.angular_velocity = glm::vec3(1000.0f, 0.0f, 0.0f);
+
+    RigidBodySystem system;
+    std::vector<RigidBody> bodies = { b };
+    system.integrate_rotation(bodies, 0.016f);
+
+    float speed = glm::length(bodies[0].angular_velocity);
+    assert(speed <= 50.0f + 0.01f);
 
     printf("PASSED\n");
 }
@@ -472,6 +491,11 @@ int main() {
     printf("\nRunning cross-system regression tests...\n\n");
 
     test_gravity_override_not_double_applied_across_systems();
+
+    printf("\nRunning Phase 4 tests (stability tuning)...\n\n");
+
+    test_velocity_damping_reduces_speed_over_time();
+    test_angular_velocity_clamped_to_max();
 
     printf("\nALL TESTS PASSED\n");
     return 0;

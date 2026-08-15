@@ -5,27 +5,30 @@ void RigidBodySystem::integrate(std::vector<RigidBody>& bodies, float dt, const 
     integrate_rotation(bodies, dt);
 }
 
+namespace {
+    const float LINEAR_DAMPING = 0.99f;
+    const float MAX_ANGULAR_SPEED = 50.0f;
+}
+
 void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float dt, const glm::vec3& global_gravity) {
     #pragma omp parallel for
     for (int i = 0; i < (int)bodies.size(); ++i) {
         auto& body = bodies[i];
 
-        // Skip static (infinite mass) or sleeping bodies
         if (body.inv_mass == 0.0f || body.sleeping) {
             continue;
         }
 
-        // Apply global gravity or the body's specific override
         glm::vec3 gravity = body.use_gravity_override ? body.gravity_override : global_gravity;
 
-        // 1. Accumulate linear acceleration (a = F/m + g)
         glm::vec3 acceleration = (body.force_accum * body.inv_mass) + gravity;
 
-        // 2. Semi-Implicit Euler Integration
         body.velocity += acceleration * dt;
+
+        body.velocity *= LINEAR_DAMPING;
+
         body.position += body.velocity * dt;
 
-        // 3. Clear force accumulator for the next frame
         body.force_accum = glm::vec3(0.0f);
     }
 }
@@ -42,7 +45,11 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
         glm::vec3 angular_accel = body.inv_inertia_world * body.torque_accum;
         body.angular_velocity += angular_accel * dt;
 
-        // Integrate orientation using the angular_velocity-as-pure-quaternion trick
+        float angular_speed = glm::length(body.angular_velocity);
+        if (angular_speed > MAX_ANGULAR_SPEED) {
+            body.angular_velocity = (body.angular_velocity / angular_speed) * MAX_ANGULAR_SPEED;
+        }
+
         glm::quat omega_quat(0.0f, body.angular_velocity.x, body.angular_velocity.y, body.angular_velocity.z);
         glm::quat delta = omega_quat * body.orientation;
 
@@ -53,7 +60,6 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
     }
 }
 
-// Sleep thresholds -- spec Section 5.2, exact constants.
 namespace {
     const float SLEEP_VEL_THRESHOLD = 0.05f;   // m/s
     const float SLEEP_OMEGA_THRESHOLD = 0.05f; // rad/s
@@ -73,13 +79,6 @@ void RigidBodySystem::apply_impulse(RigidBody& body, const glm::vec3& impulse, c
     // so dividing by mass gives change in velocity)
     body.velocity += impulse * body.inv_mass;
 
-    // Angular part: an impulse applied away from the center of mass also
-    // imparts torque. r is the vector FROM the body's center TO the contact
-    // point; r x impulse gives the resulting angular impulse (torque applied
-    // instantaneously), and multiplying by inv_inertia_world converts that
-    // into a change in angular velocity -- same I^-1 * torque relationship
-    // as integrate_rotation(), just applied as one instantaneous kick
-    // instead of integrated over dt.
     glm::vec3 r = contact_point - body.position;
     body.angular_velocity += body.inv_inertia_world * glm::cross(r, impulse);
 }
