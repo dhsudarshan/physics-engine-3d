@@ -1,30 +1,27 @@
 #pragma once
 #include <vector>
+#include <algorithm>
+#include <glm/glm.hpp>
 #include "RigidBody.h"
-#include "AABB.h"
+#include "RigidBodySystem.h"
+#include "NBodySystem.h"
 #include "SpatialHash.h"
+#include "AABB.h"
 #include "CollisionDetection.h"
 #include "CollisionSolver.h"
 
 class PhysicsSystem {
-private:
-    SpatialHash spatialHash;
-    float restitution;
-    int solverIterations;
-
 public:
-    explicit PhysicsSystem(float cellSize = 2.0f, float defaultRestitution = 0.5f, int iterations = 8)
-        : spatialHash(cellSize), restitution(defaultRestitution), solverIterations(iterations) {}
+    SpatialHash spatialHash;
+    int solverIterations;
+    RigidBodySystem rigidBodySystem;
+
+    PhysicsSystem(float cellSize, int iterations)
+        : spatialHash(cellSize), solverIterations(iterations) {}
 
     void step(std::vector<RigidBody>& bodies, float dt) {
-        const glm::vec3 gravity(0.0f, -9.81f, 0.0f);
-        
-        for (auto& body : bodies) {
-            if (body.inv_mass > 0.0f) {
-                body.velocity += gravity * dt;
-                body.position += body.velocity * dt;
-            }
-        }
+        // Integrate forces & velocities (using standard gravity vector inside RigidBodySystem)
+        rigidBodySystem.integrate(bodies, dt);
 
         spatialHash.clear();
         for (size_t i = 0; i < bodies.size(); ++i) {
@@ -45,7 +42,9 @@ public:
 
             if (contacts.empty()) break;
 
-            CollisionSolver::resolveContacts(bodies, contacts, restitution);
+            CollisionSolver::resolveContacts(bodies, contacts);
         }
+
+        rigidBodySystem.update_sleep_state(bodies, dt);
     }
 };

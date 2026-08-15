@@ -78,6 +78,62 @@ public:
         return true;
     }
 
+    static bool testBoxBox(int indexA, const RigidBody& a, int indexB, const RigidBody& b, Contact& outContact) {
+        glm::mat3 rotA = glm::mat3_cast(a.orientation);
+        glm::mat3 rotB = glm::mat3_cast(b.orientation);
+
+        glm::vec3 axesA[3] = { rotA[0], rotA[1], rotA[2] };
+        glm::vec3 axesB[3] = { rotB[0], rotB[1], rotB[2] };
+
+        glm::vec3 t = b.position - a.position;
+
+        float minOverlap = std::numeric_limits<float>::max();
+        glm::vec3 bestAxis(0.0f);
+
+        auto testAxis = [&](const glm::vec3& axis) {
+            if (glm::length(axis) < 1e-4f) return true;
+            glm::vec3 normAxis = glm::normalize(axis);
+
+            float rA = a.half_extents.x * std::abs(glm::dot(axesA[0], normAxis)) +
+                       a.half_extents.y * std::abs(glm::dot(axesA[1], normAxis)) +
+                       a.half_extents.z * std::abs(glm::dot(axesA[2], normAxis));
+
+            float rB = b.half_extents.x * std::abs(glm::dot(axesB[0], normAxis)) +
+                       b.half_extents.y * std::abs(glm::dot(axesB[1], normAxis)) +
+                       b.half_extents.z * std::abs(glm::dot(axesB[2], normAxis));
+
+            float distance = std::abs(glm::dot(t, normAxis));
+
+            float overlap = (rA + rB) - distance;
+            if (overlap < 0.0f) {
+                return false;
+            }
+
+            if (overlap < minOverlap) {
+                minOverlap = overlap;
+                bestAxis = glm::dot(t, normAxis) < 0.0f ? -normAxis : normAxis;
+            }
+            return true;
+        };
+
+        for (int i = 0; i < 3; ++i) if (!testAxis(axesA[i])) return false;
+        for (int i = 0; i < 3; ++i) if (!testAxis(axesB[i])) return false;
+
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                if (!testAxis(glm::cross(axesA[i], axesB[j]))) return false;
+            }
+        }
+
+        outContact.bodyA = indexA;
+        outContact.bodyB = indexB;
+        outContact.normal = bestAxis;
+        outContact.penetration = minOverlap;
+        outContact.point = a.position + outContact.normal * (a.half_extents.z);
+
+        return true;
+    }
+
     static bool generateContact(int indexA, const RigidBody& a, int indexB, const RigidBody& b, Contact& outContact) {
         if (a.shape == ShapeType::SPHERE && b.shape == ShapeType::SPHERE) {
             return testSphereSphere(indexA, a, indexB, b, outContact);
@@ -93,6 +149,9 @@ public:
                 outContact.normal = -outContact.normal;
             }
             return hit;
+        }
+        if (a.shape == ShapeType::BOX && b.shape == ShapeType::BOX) {
+            return testBoxBox(indexA, a, indexB, b, outContact);
         }
         return false;
     }
