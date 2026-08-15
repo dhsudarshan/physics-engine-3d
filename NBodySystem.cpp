@@ -6,7 +6,6 @@
 #endif
 
 void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
-
     const int n = (int)bodies.size();
 
     #pragma omp parallel for
@@ -15,7 +14,6 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
         if (b.sleeping || b.inv_mass == 0.0f) continue;
 
         if (b.use_gravity_override) {
-            b.force_accum += b.gravity_override / b.inv_mass;
             continue;
         }
 
@@ -45,7 +43,6 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
 }
 
 void NBodySystem::integrate(std::vector<RigidBody>& bodies, float dt) {
-
     #pragma omp parallel for
     for (int i = 0; i < (int)bodies.size(); ++i) {
         RigidBody& b = bodies[i];
