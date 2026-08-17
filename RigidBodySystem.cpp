@@ -25,7 +25,7 @@ void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float d
 
         body.velocity += acceleration * dt;
 
-        body.velocity *= LINEAR_DAMPING;
+        body.velocity *= std::pow(LINEAR_DAMPING, dt * 60.0f);
 
         body.position += body.velocity * dt;
 
@@ -41,7 +41,6 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
 
         recompute_inertia_tensor(body);
 
-        // Angular acceleration: alpha = I^-1 * torque
         glm::vec3 angular_accel = body.inv_inertia_world * body.torque_accum;
         body.angular_velocity += angular_accel * dt;
 
@@ -61,22 +60,17 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
 }
 
 namespace {
-    const float SLEEP_VEL_THRESHOLD = 0.05f;   // m/s
-    const float SLEEP_OMEGA_THRESHOLD = 0.05f; // rad/s
-    const float SLEEP_TIME_REQUIRED = 0.5f;    // seconds
+    const float SLEEP_VEL_THRESHOLD = 0.05f; 
+    const float SLEEP_OMEGA_THRESHOLD = 0.05f; 
+    const float SLEEP_TIME_REQUIRED = 0.5f;    
 }
 
 void RigidBodySystem::apply_impulse(RigidBody& body, const glm::vec3& impulse, const glm::vec3& contact_point) {
-    // Static bodies have infinite mass -- an impulse can never move them.
     if (body.inv_mass == 0.0f) return;
 
-    // A hit should wake a sleeping body -- spec Section 5.2: "Woken by
-    // collision, impulse, or inspector."
     body.sleeping = false;
     body.sleep_timer = 0.0f;
 
-    // Linear part: dv = impulse * inv_mass (impulse = change in momentum,
-    // so dividing by mass gives change in velocity)
     body.velocity += impulse * body.inv_mass;
 
     glm::vec3 r = contact_point - body.position;
@@ -88,7 +82,6 @@ void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float d
     for (int i = 0; i < (int)bodies.size(); ++i) {
         auto& body = bodies[i];
 
-        // Static bodies don't sleep/wake -- the concept doesn't apply to them.
         if (body.inv_mass == 0.0f) continue;
 
         float speed = glm::length(body.velocity);
@@ -98,14 +91,10 @@ void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float d
             body.sleep_timer += dt;
             if (body.sleep_timer >= SLEEP_TIME_REQUIRED) {
                 body.sleeping = true;
-                // Zero out residual velocity so a sleeping body doesn't
-                // slowly creep from tiny leftover values while "at rest."
                 body.velocity = glm::vec3(0.0f);
                 body.angular_velocity = glm::vec3(0.0f);
             }
         } else {
-            // Moving too fast to qualify -- reset the timer. This must be
-            // a CONSECUTIVE 0.5s below threshold, not a cumulative total.
             body.sleep_timer = 0.0f;
         }
     }
@@ -113,12 +102,12 @@ void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float d
 
 void RigidBodySystem::recompute_inertia_tensor(RigidBody& body) {
     if (body.inv_mass == 0.0f) {
-        body.inv_inertia_world = glm::mat3(0.0f); // static bodies never rotate from torque
+        body.inv_inertia_world = glm::mat3(0.0f); 
         return;
     }
 
     float mass = 1.0f / body.inv_mass;
-    glm::vec3 inv_I_local; // diagonal of the inverse local inertia tensor
+    glm::vec3 inv_I_local; 
 
     switch (body.inertia_preset) {
         case InertiaPreset::SOLID_SPHERE: {

@@ -37,7 +37,6 @@ public:
         outContact.normal = delta / dist;
         outContact.penetration = radiusSum - dist;
         outContact.point = a.position + outContact.normal * (a.radius - outContact.penetration * 0.5f);
-
         return true;
     }
 
@@ -49,88 +48,146 @@ public:
         glm::vec3 deltaLocal = localSpherePos - closestLocal;
         float distSq = glm::dot(deltaLocal, deltaLocal);
 
-        if (distSq >= sphere.radius * sphere.radius) {
-            return false;
+        glm::vec3 localNormal;
+        float penetration;
+
+        if (distSq > 1e-8f) {
+            if (distSq >= sphere.radius * sphere.radius) {
+                return false;
+            }
+            float dist = std::sqrt(distSq);
+            localNormal = -deltaLocal / dist;
+            penetration = sphere.radius - dist;
+        } else {
+            float bestFacePen = std::numeric_limits<float>::max();
+            int bestAxis = 0;
+            float exitSign = 1.0f;
+            for (int i = 0; i < 3; ++i) {
+                float penPos = box.half_extents[i] - localSpherePos[i];
+                float penNeg = box.half_extents[i] + localSpherePos[i];
+                if (penPos < bestFacePen) { bestFacePen = penPos; bestAxis = i; exitSign = 1.0f; }
+                if (penNeg < bestFacePen) { bestFacePen = penNeg; bestAxis = i; exitSign = -1.0f; }
+            }
+            localNormal = glm::vec3(0.0f);
+            localNormal[bestAxis] = -exitSign; 
+            penetration = bestFacePen + sphere.radius;
         }
 
-        float dist = std::sqrt(distSq);
         outContact.bodyA = sphereIdx;
         outContact.bodyB = boxIdx;
-
-        if (dist < 1e-6f) {
-            glm::vec3 faceDist = box.half_extents - glm::abs(localSpherePos);
-            if (faceDist.x < faceDist.y && faceDist.x < faceDist.z) {
-                outContact.normal = boxRot * glm::vec3(localSpherePos.x > 0 ? -1.0f : 1.0f, 0.0f, 0.0f);
-                outContact.penetration = sphere.radius + faceDist.x;
-            } else if (faceDist.y < faceDist.z) {
-                outContact.normal = boxRot * glm::vec3(0.0f, localSpherePos.y > 0 ? -1.0f : 1.0f, 0.0f);
-                outContact.penetration = sphere.radius + faceDist.y;
-            } else {
-                outContact.normal = boxRot * glm::vec3(0.0f, 0.0f, localSpherePos.z > 0 ? -1.0f : 1.0f);
-                outContact.penetration = sphere.radius + faceDist.z;
-            }
-        } else {
-            outContact.normal = boxRot * (-deltaLocal / dist);
-            outContact.penetration = sphere.radius - dist;
-        }
-
+        outContact.normal = boxRot * localNormal;
+        outContact.penetration = penetration;
         outContact.point = sphere.position + outContact.normal * sphere.radius;
         return true;
     }
 
+    static bool testSpherePlane(int sphereIdx, const RigidBody& sphere, int planeIdx, const RigidBody& plane, Contact& outContact) {
+        float distance = glm::dot(sphere.position, plane.plane_normal) - plane.plane_d;
+        if (distance > sphere.radius) {
+            return false;
+        }
+
+        outContact.bodyA = sphereIdx;
+        outContact.bodyB = planeIdx;
+        outContact.normal = -plane.plane_normal; 
+        outContact.penetration = sphere.radius - distance;
+        outContact.point = sphere.position - plane.plane_normal * distance;
+        return true;
+    }
+
+    static bool testBoxPlane(int boxIdx, const RigidBody& box, int planeIdx, const RigidBody& plane, Contact& outContact) {
+        glm::mat3 rot = glm::mat3_cast(box.orientation);
+        glm::vec3 axes[3] = { rot[0], rot[1], rot[2] };
+
+        float r = box.half_extents.x * std::abs(glm::dot(axes[0], plane.plane_normal)) +
+                  box.half_extents.y * std::abs(glm::dot(axes[1], plane.plane_normal)) +
+                  box.half_extents.z * std::abs(glm::dot(axes[2], plane.plane_normal));
+
+        float centerDist = glm::dot(box.position, plane.plane_normal) - plane.plane_d;
+
+        if (centerDist > r) {
+            return false;
+        }
+
+        outContact.bodyA = boxIdx;
+        outContact.bodyB = planeIdx;
+        outContact.normal = -plane.plane_normal; 
+        outContact.penetration = r - centerDist;
+        outContact.point = box.position - plane.plane_normal * centerDist;
+        return true;
+    }
+
     static bool testBoxBox(int indexA, const RigidBody& a, int indexB, const RigidBody& b, Contact& outContact) {
-        glm::mat3 rotA = glm::mat3_cast(a.orientation);
-        glm::mat3 rotB = glm::mat3_cast(b.orientation);
+        glm::mat3 Ra = glm::mat3_cast(a.orientation);
+        glm::mat3 Rb = glm::mat3_cast(b.orientation);
 
-        glm::vec3 axesA[3] = { rotA[0], rotA[1], rotA[2] };
-        glm::vec3 axesB[3] = { rotB[0], rotB[1], rotB[2] };
+        glm::vec3 aAxes[3] = { Ra[0], Ra[1], Ra[2] };
+        glm::vec3 bAxes[3] = { Rb[0], Rb[1], Rb[2] };
 
-        glm::vec3 t = b.position - a.position;
+        glm::vec3 centerDelta = b.position - a.position;
 
-        float minOverlap = std::numeric_limits<float>::max();
+        float bestOverlap = std::numeric_limits<float>::max();
         glm::vec3 bestAxis(0.0f);
+        bool foundAxis = false;
 
-        auto testAxis = [&](const glm::vec3& axis) {
-            if (glm::length(axis) < 1e-4f) return true;
-            glm::vec3 normAxis = glm::normalize(axis);
+        auto testAxis = [&](glm::vec3 axis) -> bool {
+            float lenSq = glm::dot(axis, axis);
+            if (lenSq < 1e-8f) {
+                return true;
+            }
+            axis /= std::sqrt(lenSq);
 
-            float rA = a.half_extents.x * std::abs(glm::dot(axesA[0], normAxis)) +
-                       a.half_extents.y * std::abs(glm::dot(axesA[1], normAxis)) +
-                       a.half_extents.z * std::abs(glm::dot(axesA[2], normAxis));
+            float rA = a.half_extents.x * std::abs(glm::dot(aAxes[0], axis)) +
+                       a.half_extents.y * std::abs(glm::dot(aAxes[1], axis)) +
+                       a.half_extents.z * std::abs(glm::dot(aAxes[2], axis));
+            float rB = b.half_extents.x * std::abs(glm::dot(bAxes[0], axis)) +
+                       b.half_extents.y * std::abs(glm::dot(bAxes[1], axis)) +
+                       b.half_extents.z * std::abs(glm::dot(bAxes[2], axis));
 
-            float rB = b.half_extents.x * std::abs(glm::dot(axesB[0], normAxis)) +
-                       b.half_extents.y * std::abs(glm::dot(axesB[1], normAxis)) +
-                       b.half_extents.z * std::abs(glm::dot(axesB[2], normAxis));
+            float dist = std::abs(glm::dot(centerDelta, axis));
+            float overlap = (rA + rB) - dist;
 
-            float distance = std::abs(glm::dot(t, normAxis));
-
-            float overlap = (rA + rB) - distance;
             if (overlap < 0.0f) {
-                return false;
+                return false; 
             }
 
-            if (overlap < minOverlap) {
-                minOverlap = overlap;
-                bestAxis = glm::dot(t, normAxis) < 0.0f ? -normAxis : normAxis;
+            if (overlap < bestOverlap) {
+                bestOverlap = overlap;
+                bestAxis = axis;
+                foundAxis = true;
             }
             return true;
         };
 
-        for (int i = 0; i < 3; ++i) if (!testAxis(axesA[i])) return false;
-        for (int i = 0; i < 3; ++i) if (!testAxis(axesB[i])) return false;
-
+        for (int i = 0; i < 3; ++i) {
+            if (!testAxis(aAxes[i])) return false;
+        }
+        for (int i = 0; i < 3; ++i) {
+            if (!testAxis(bAxes[i])) return false;
+        }
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
-                if (!testAxis(glm::cross(axesA[i], axesB[j]))) return false;
+                if (!testAxis(glm::cross(aAxes[i], bAxes[j]))) return false;
             }
         }
+
+        if (!foundAxis) {
+            return false; 
+        }
+
+        if (glm::dot(bestAxis, centerDelta) < 0.0f) {
+            bestAxis = -bestAxis;
+        }
+
+        float rAOnAxis = a.half_extents.x * std::abs(glm::dot(aAxes[0], bestAxis)) +
+                         a.half_extents.y * std::abs(glm::dot(aAxes[1], bestAxis)) +
+                         a.half_extents.z * std::abs(glm::dot(aAxes[2], bestAxis));
 
         outContact.bodyA = indexA;
         outContact.bodyB = indexB;
         outContact.normal = bestAxis;
-        outContact.penetration = minOverlap;
-        outContact.point = a.position + outContact.normal * (a.half_extents.z);
-
+        outContact.penetration = bestOverlap;
+        outContact.point = a.position + bestAxis * (rAOnAxis - bestOverlap * 0.5f);
         return true;
     }
 
@@ -152,6 +209,30 @@ public:
         }
         if (a.shape == ShapeType::BOX && b.shape == ShapeType::BOX) {
             return testBoxBox(indexA, a, indexB, b, outContact);
+        }
+        if (a.shape == ShapeType::SPHERE && b.shape == ShapeType::PLANE) {
+            return testSpherePlane(indexA, a, indexB, b, outContact);
+        }
+        if (a.shape == ShapeType::PLANE && b.shape == ShapeType::SPHERE) {
+            bool hit = testSpherePlane(indexB, b, indexA, a, outContact);
+            if (hit) {
+                outContact.bodyA = indexA;
+                outContact.bodyB = indexB;
+                outContact.normal = -outContact.normal;
+            }
+            return hit;
+        }
+        if (a.shape == ShapeType::BOX && b.shape == ShapeType::PLANE) {
+            return testBoxPlane(indexA, a, indexB, b, outContact);
+        }
+        if (a.shape == ShapeType::PLANE && b.shape == ShapeType::BOX) {
+            bool hit = testBoxPlane(indexB, b, indexA, a, outContact);
+            if (hit) {
+                outContact.bodyA = indexA;
+                outContact.bodyB = indexB;
+                outContact.normal = -outContact.normal;
+            }
+            return hit;
         }
         return false;
     }

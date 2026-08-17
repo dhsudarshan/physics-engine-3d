@@ -13,11 +13,14 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
         RigidBody& b = bodies[i];
         if (b.sleeping || b.inv_mass == 0.0f) continue;
 
+        float mass_i = 1.0f / b.inv_mass;
+
         if (b.use_gravity_override) {
+            
+            b.force_accum += b.gravity_override * mass_i;
             continue;
         }
 
-        float mass_i = 1.0f / b.inv_mass;
         glm::vec3 total_force(0.0f);
 
         for (int j = 0; j < n; ++j) {
