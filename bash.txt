@@ -1,0 +1,1 @@
+C:/msys64/ucrt64/bin/g++.exe -std=c++17 -O3 -fopenmp main.cpp RigidBodySystem.cpp NBodySystem.cpp -Iinclude -Ivendor -Ivendor/glm -I. -Llib -lraylib -lopengl32 -lgdi32 -lwinmm "-Wl,--defsym,stat64i32=_stat64" -o physics_demo.exe
