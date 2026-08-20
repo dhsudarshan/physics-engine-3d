@@ -12,9 +12,11 @@ enum class InertiaPreset { SOLID_SPHERE, HOLLOW_SPHERE, SOLID_BOX, HOLLOW_BOX };
 
 class RigidBody {
     public:
+        //no default value for id and label, they should be set by the user
         uint32_t id;
         std::string label;
         
+        //default values for the rest of the properties
         glm::vec3 position = glm::vec3(0.0f);
         glm::quat orientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
         
@@ -31,10 +33,10 @@ class RigidBody {
         
         ShapeType shape = ShapeType::SPHERE;
         float radius = 0.5f;
-        glm::vec3 half_extents = glm::vec3(0.5f);
+        glm::vec3 half_extents = glm::vec3(0.5f); //half-extents for box shape, later multiplied by 2 to get full extents
         
-        glm::vec3 plane_normal = glm::vec3(0.0f, 1.0f, 0.0f);
-        float plane_d = 0.0f; 
+        glm::vec3 plane_normal = glm::vec3(0.0f, 1.0f, 0.0f); //normal for plane shape, should be normalized
+        float plane_d = 0.0f; //distance from origin
 
         InertiaPreset inertia_preset = InertiaPreset::SOLID_SPHERE;
         
@@ -43,6 +45,7 @@ class RigidBody {
         glm::vec3 gravity_override = glm::vec3(0.0f);
         bool use_gravity_override = false;
         
+        // OpenGL VAO for rendering the rigid body
         GLuint vao = 0;
 
         bool rayIntersects(const glm::vec3& rayOrigin, const glm::vec3& rayDir, float& outDist) const {

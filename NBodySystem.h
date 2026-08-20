@@ -9,5 +9,5 @@ public:
 
     void integrate(std::vector<RigidBody>& bodies, float dt);
     
-    float gravitational_constant = 40.0f;
+    float gravitational_constant = 40.0f; //very large for demo purpose
 };

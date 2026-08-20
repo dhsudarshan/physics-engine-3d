@@ -15,6 +15,7 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
 
         float mass_i = 1.0f / b.inv_mass;
 
+        //use gravity override if enabled
         if (b.use_gravity_override) {
             
             b.force_accum += b.gravity_override * mass_i;
@@ -31,6 +32,7 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
             glm::vec3 r = other.position - b.position;
             float dist_sq = r.x * r.x + r.y * r.y + r.z * r.z;
 
+            //softening factor to avoid singularity and extreme forces at very small distances
             const float softening = 0.05f;
             dist_sq += softening * softening;
 
@@ -45,6 +47,7 @@ void NBodySystem::accumulate_forces(std::vector<RigidBody>& bodies) {
     }
 }
 
+//integrate velocity and position of bodies
 void NBodySystem::integrate(std::vector<RigidBody>& bodies, float dt) {
     #pragma omp parallel for
     for (int i = 0; i < (int)bodies.size(); ++i) {

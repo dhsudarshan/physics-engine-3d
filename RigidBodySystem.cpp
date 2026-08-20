@@ -14,7 +14,7 @@ void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float d
     #pragma omp parallel for
     for (int i = 0; i < (int)bodies.size(); ++i) {
         auto& body = bodies[i];
-
+        //skips static or sleeping bodies
         if (body.inv_mass == 0.0f || body.sleeping) {
             continue;
         }
@@ -23,12 +23,14 @@ void RigidBodySystem::integrate_position(std::vector<RigidBody>& bodies, float d
 
         glm::vec3 acceleration = (body.force_accum * body.inv_mass) + gravity;
 
+        //update linear velocity and position
         body.velocity += acceleration * dt;
 
         body.velocity *= std::pow(LINEAR_DAMPING, dt * 60.0f);
 
         body.position += body.velocity * dt;
 
+        //reset force accumulator for the next frame
         body.force_accum = glm::vec3(0.0f);
     }
 }
@@ -39,12 +41,14 @@ void RigidBodySystem::integrate_rotation(std::vector<RigidBody>& bodies, float d
         auto& body = bodies[i];
         if (body.inv_mass == 0.0f || body.sleeping) continue;
 
+        //update inertia tensor in world space based on the current orientation
         recompute_inertia_tensor(body);
 
         glm::vec3 angular_accel = body.inv_inertia_world * body.torque_accum;
         body.angular_velocity += angular_accel * dt;
 
         float angular_speed = glm::length(body.angular_velocity);
+        //limit the angular speed to prevent numerical instability
         if (angular_speed > MAX_ANGULAR_SPEED) {
             body.angular_velocity = (body.angular_velocity / angular_speed) * MAX_ANGULAR_SPEED;
         }
@@ -87,6 +91,7 @@ void RigidBodySystem::update_sleep_state(std::vector<RigidBody>& bodies, float d
         float speed = glm::length(body.velocity);
         float omega = glm::length(body.angular_velocity);
 
+        //body sleeping condition check
         if (speed < SLEEP_VEL_THRESHOLD && omega < SLEEP_OMEGA_THRESHOLD) {
             body.sleep_timer += dt;
             if (body.sleep_timer >= SLEEP_TIME_REQUIRED) {
@@ -109,6 +114,7 @@ void RigidBodySystem::recompute_inertia_tensor(RigidBody& body) {
     float mass = 1.0f / body.inv_mass;
     glm::vec3 inv_I_local; 
 
+    //computer the local inertia tensor of shape and current orientation
     switch (body.inertia_preset) {
         case InertiaPreset::SOLID_SPHERE: {
             float i = (2.0f / 5.0f) * mass * body.radius * body.radius;

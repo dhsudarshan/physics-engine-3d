@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include "RigidBody.h"
 
+//struct like class
 class RigidBodySystem {
 public:
     void integrate(std::vector<RigidBody>& bodies, float dt,
